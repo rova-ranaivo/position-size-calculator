@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TradeFlow - Calculateur de Position</title>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        dark: {
+                            900: '#0b0e14',
+                            800: '#151a23',
+                            700: '#1e2532',
+                            600: '#2d3748',
+                        },
+                        neon: {
+                            blue: '#00f2ff',
+                            green: '#00ff9d',
+                            red: '#ff4d4d',
+                            purple: '#bc13fe'
+                        },
+                        // Couleurs pour le light mode qui restent cohérentes
+                        light: {
+                            bg: '#f0f2f5',
+                            card: '#ffffff',
+                            text: '#111827',
+                            border: '#e5e7eb'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { 
+            font-family: 'Inter', sans-serif; 
+            transition: background-color 0.2s, color 0.2s; 
+        }
+        
+        /* --- DESIGN ORIGINAL RESTAURÉ --- */
+        
+        /* Fond Dark Mode (Original) */
+        .dark body {
+            background-color: #0b0e14;
+            color: #e2e8f0;
+        }
+
+        /* Glassmorphism Dark (Original) */
+        .dark .glass-panel {
+            background: rgba(30, 37, 50, 0.6);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: none;
+        }
+        
+        /* Glassmorphism Light (Simple et propre) */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(0, 0, 0, 0.05);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+        }
+
+        /* Inputs Dark (Original) */
+        .dark .input-field {
+            background: #0b0e14;
+            border: 1px solid #2d3748;
+            color: white;
+        }
+        .dark .input-field:focus {
+            border-color: #00f2ff;
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(0, 242, 255, 0.1);
+        }
+
+        /* Inputs Light */
+        .input-field {
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            color: #111827;
+            transition: all 0.2s;
+        }
+        .input-field:focus {
+            border-color: #00f2ff; /* On garde la touche Cyan TradeFlow */
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(0, 242, 255, 0.2);
+        }
+        
+        /* Animation du toggle */
+        .theme-btn svg { transition: transform 0.3s ease; }
+        .theme-btn:hover svg { transform: rotate(12deg); }
+    </style>
+</head>
+<body class="bg-light-bg dark:bg-dark-900 text-light-text dark:text-gray-200">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+
+        // --- ICONS ---
+        const MoonIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>;
+        const SunIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>;
+        const CalculatorIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/><path d="m9 16 2 2 4-4"/></svg>;
+
+        const PAIRS = [
+            { name: 'EUR/USD', type: 'Major', defaultPrice: 1.0850 },
+            { name: 'GBP/USD', type: 'Major', defaultPrice: 1.2630 },
+            { name: 'USD/JPY', type: 'Major', defaultPrice: 150.20 },
+            { name: 'USD/CAD', type: 'Major', defaultPrice: 1.3550 },
+            { name: 'AUD/USD', type: 'Major', defaultPrice: 0.6540 },
+            { name: 'USD/CHF', type: 'Major', defaultPrice: 0.8820 },
+            { name: 'XAU/USD', type: 'Metal', defaultPrice: 2650.00 },
+            { name: 'BTC/USD', type: 'Crypto', defaultPrice: 65000.00 },
+            { name: 'GBP/JPY', type: 'Cross', defaultPrice: 190.50 },
+            { name: 'EUR/JPY', type: 'Cross', defaultPrice: 163.80 },
+        ];
+
+        const App = () => {
+            // --- THEME STATE ---
+            const [theme, setTheme] = useState(() => {
+                if (typeof localStorage !== 'undefined' && localStorage.getItem('tradeflow_theme')) {
+                    return localStorage.getItem('tradeflow_theme');
+                }
+                return 'dark';
+            });
+
+            useEffect(() => {
+                const root = window.document.documentElement;
+                if (theme === 'dark') {
+                    root.classList.add('dark');
+                } else {
+                    root.classList.remove('dark');
+                }
+                localStorage.setItem('tradeflow_theme', theme);
+            }, [theme]);
+
+            const toggleTheme = () => {
+                setTheme(prev => prev === 'dark' ? 'light' : 'dark');
+            };
+
+            // --- APP STATE ---
+            const [currency, setCurrency] = useState('USD');
+            const [balance, setBalance] = useState(() => {
+                const savedBalance = localStorage.getItem('tradeflow_balance');
+                return savedBalance ? parseFloat(savedBalance) : 5000;
+            });
+            const [riskType, setRiskType] = useState('percent');
+            const [riskValue, setRiskValue] = useState(1.0);
+            const [stopLoss, setStopLoss] = useState(20);
+            const [pair, setPair] = useState(PAIRS[0]);
+            const [currentPrice, setCurrentPrice] = useState(PAIRS[0].defaultPrice);
+            
+            useEffect(() => {
+                localStorage.setItem('tradeflow_balance', balance);
+            }, [balance]);
+
+            const handlePairChange = (e) => {
+                const selected = PAIRS.find(p => p.name === e.target.value);
+                setPair(selected);
+                setCurrentPrice(selected.defaultPrice);
+            };
+
+            // --- CALCULATION ---
+            const results = useMemo(() => {
+                let moneyRisk = 0;
+                if (riskType === 'percent') {
+                    moneyRisk = balance * (riskValue / 100);
+                } else {
+                    moneyRisk = parseFloat(riskValue);
+                }
+
+                let standardLotSize = 100000;
+                let pipSize = 0.0001;
+                
+                if (pair.name.includes('JPY')) pipSize = 0.01;
+                if (pair.name === 'XAU/USD') {
+                    pipSize = 0.1;
+                    standardLotSize = 100;
+                }
+                if (pair.name === 'BTC/USD') {
+                    pipSize = 1.0; 
+                    standardLotSize = 1; 
+                }
+
+                const quoteCurrency = pair.name.split('/')[1];
+                const baseCurrency = pair.name.split('/')[0];
+
+                let pipValuePerStdLot = 10; 
+                
+                if (quoteCurrency === currency) {
+                    pipValuePerStdLot = 10; 
+                    if (pair.name === 'XAU/USD') pipValuePerStdLot = 10;
+                } else if (baseCurrency === currency) {
+                    pipValuePerStdLot = 10 / currentPrice;
+                } else if (pair.name.includes('JPY') && currency === 'USD') {
+                     pipValuePerStdLot = 1000 / 150.0; 
+                }
+
+                const lots = moneyRisk / (stopLoss * pipValuePerStdLot);
+                const unitCount = lots * 100000;
+
+                return {
+                    lots: isFinite(lots) ? lots : 0,
+                    units: isFinite(unitCount) ? unitCount : 0,
+                    moneyRisk: moneyRisk,
+                    pipValue: pipValuePerStdLot
+                };
+            }, [balance, riskType, riskValue, stopLoss, pair, currentPrice, currency]);
+
+            return (
+                <div className="min-h-screen flex items-center justify-center p-4 md:p-8 transition-colors">
+                    
+                    <div className="max-w-4xl w-full grid grid-cols-1 md:grid-cols-12 gap-8">
+                        
+                        {/* HEADER & INPUTS */}
+                        <div className="md:col-span-7 space-y-6">
+                            
+                            <div className="flex items-center justify-between mb-2">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 bg-neon-blue rounded-lg shadow-lg dark:shadow-[0_0_15px_rgba(0,242,255,0.4)] flex items-center justify-center text-dark-900 transition-transform hover:scale-105">
+                                        <CalculatorIcon />
+                                    </div>
+                                    <div>
+                                        {/* TITRE CORRIGÉ & REVENU À LA VERSION LONGUE */}
+                                        <h1 className="text-2xl font-bold dark:text-white text-gray-800 tracking-tight transition-colors">Calculateur de Position</h1>
+                                        <p className="dark:text-gray-400 text-gray-500 text-sm">Version Personnelle • Sans Tracking</p>
+                                    </div>
+                                </div>
+
+                                <button 
+                                    onClick={toggleTheme}
+                                    className="theme-btn p-2 rounded-full bg-gray-200 dark:bg-dark-800 text-gray-600 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-dark-700 transition-all shadow-sm border border-transparent dark:border-gray-700"
+                                    aria-label="Toggle Theme"
+                                >
+                                    {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
+                                </button>
+                            </div>
+
+                            <div className="glass-panel rounded-2xl p-6 md:p-8 shadow-xl dark:shadow-none transition-all">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Instrument</label>
+                                        <select 
+                                            className="w-full input-field h-12 px-4 rounded-lg font-bold text-lg"
+                                            value={pair.name}
+                                            onChange={handlePairChange}
+                                        >
+                                            {PAIRS.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
+                                        </select>
+                                    </div>
+
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Devise Compte</label>
+                                        <select 
+                                            className="w-full input-field h-12 px-4 rounded-lg"
+                                            value={currency}
+                                            onChange={(e) => setCurrency(e.target.value)}
+                                        >
+                                            <option value="USD">USD ($)</option>
+                                            <option value="EUR">EUR (€)</option>
+                                        </select>
+                                    </div>
+
+                                    <div className="space-y-2 md:col-span-2">
+                                        <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Capital</label>
+                                        <div className="relative">
+                                            <input 
+                                                type="number" 
+                                                className="w-full input-field h-14 pl-10 pr-4 rounded-lg font-mono text-xl"
+                                                value={balance}
+                                                onChange={(e) => setBalance(e.target.value)}
+                                            />
+                                            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-500 text-lg">$</span>
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider flex justify-between items-center">
+                                            <span>Risque</span>
+                                            <div className="flex bg-gray-200 dark:bg-dark-800 rounded p-0.5">
+                                                <button onClick={()=>setRiskType('percent')} className={`px-2 py-0.5 text-[10px] rounded transition-colors ${riskType==='percent' ? 'bg-neon-blue text-dark-900 font-bold' : 'text-gray-500 dark:text-gray-400'}`}>%</button>
+                                                <button onClick={()=>setRiskType('amount')} className={`px-2 py-0.5 text-[10px] rounded transition-colors ${riskType==='amount' ? 'bg-neon-blue text-dark-900 font-bold' : 'text-gray-500 dark:text-gray-400'}`}>$</button>
+                                            </div>
+                                        </label>
+                                        <div className="relative">
+                                            <input 
+                                                type="number" 
+                                                step="0.1"
+                                                className="w-full input-field h-12 pl-4 pr-10 rounded-lg font-bold text-red-500 dark:text-neon-red"
+                                                value={riskValue}
+                                                onChange={(e) => setRiskValue(e.target.value)}
+                                            />
+                                            <span className="absolute right-4 top-1/2 -translate-y-1/2 text-red-500 dark:text-neon-red font-bold">
+                                                {riskType === 'percent' ? '%' : '$'}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Stop Loss (Pips)</label>
+                                        <input 
+                                            type="number" 
+                                            className="w-full input-field h-12 px-4 rounded-lg font-bold"
+                                            value={stopLoss}
+                                            onChange={(e) => setStopLoss(e.target.value)}
+                                        />
+                                    </div>
+
+                                    <div className="space-y-2 md:col-span-2 pt-4 border-t border-gray-200 dark:border-gray-800">
+                                        <label className="text-xs font-semibold text-gray-500 dark:text-gray-500 uppercase tracking-wider flex items-center gap-2">
+                                            Prix Actuel (Est.) <span className="text-[10px] bg-gray-200 dark:bg-dark-700 px-1.5 rounded text-blue-600 dark:text-neon-blue font-medium">Editable</span>
+                                        </label>
+                                        <input 
+                                            type="number" 
+                                            step="0.0001"
+                                            className="w-full h-10 px-4 rounded-lg text-sm bg-transparent border border-transparent text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-dark-800 focus:bg-white dark:focus:bg-dark-900 focus:border-neon-blue outline-none transition-colors"
+                                            value={currentPrice}
+                                            onChange={(e) => setCurrentPrice(e.target.value)}
+                                        />
+                                    </div>
+
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* RESULTS PANEL */}
+                        <div className="md:col-span-5 flex flex-col justify-center">
+                            <div className="glass-panel rounded-2xl p-1 shadow-lg dark:shadow-[0_0_30px_rgba(0,242,255,0.05)] dark:border-neon-blue/20 border-gray-200 transition-all">
+                                <div className="bg-white dark:bg-gradient-to-b dark:from-dark-800 dark:to-dark-900 rounded-xl p-8 space-y-8 text-center relative overflow-hidden transition-colors">
+                                    
+                                    {/* Accents Design Original */}
+                                    <div className="hidden dark:block absolute top-0 left-1/2 -translate-x-1/2 w-32 h-1 bg-neon-blue shadow-[0_0_20px_#00f2ff]"></div>
+                                    <div className="dark:hidden absolute top-0 left-0 w-full h-1 bg-gray-200"></div>
+                                    
+                                    <div>
+                                        <h3 className="text-gray-400 text-sm font-medium uppercase tracking-widest mb-2">Taille de Position</h3>
+                                        <div className="text-6xl font-bold text-gray-900 dark:text-white font-mono tracking-tighter transition-colors">
+                                            {results.lots.toFixed(2)}
+                                            <span className="text-lg text-gray-400 dark:text-gray-500 ml-2 font-sans">Lots</span>
+                                        </div>
+                                        <div className="text-blue-600 dark:text-neon-blue text-sm mt-2 font-medium">
+                                            {parseInt(results.units).toLocaleString()} Unités
+                                        </div>
+                                    </div>
+
+                                    <div className="h-px bg-gray-100 dark:bg-gray-800 w-full"></div>
+
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div className="bg-gray-50 dark:bg-dark-900/50 p-4 rounded-lg border border-gray-100 dark:border-gray-800 transition-colors">
+                                            <div className="text-gray-500 text-xs uppercase font-bold mb-1">Risque Argent</div>
+                                            <div className="text-xl font-bold text-red-500 dark:text-neon-red">
+                                                {results.moneyRisk.toFixed(2)} $
+                                            </div>
+                                        </div>
+                                        <div className="bg-gray-50 dark:bg-dark-900/50 p-4 rounded-lg border border-gray-100 dark:border-gray-800 transition-colors">
+                                            <div className="text-gray-500 text-xs uppercase font-bold mb-1">Valeur Pip</div>
+                                            <div className="text-xl font-bold text-gray-700 dark:text-gray-300">
+                                                {results.pipValue.toFixed(2)} $
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Barre de progression */}
+                                    <div className="w-full bg-gray-200 dark:bg-gray-800 h-1.5 rounded-full overflow-hidden mt-4">
+                                        <div 
+                                            className="h-full bg-blue-500 dark:bg-neon-blue transition-all duration-500" 
+                                            style={{width: `${Math.min((results.lots / 10) * 100, 100)}%`}}
+                                        ></div>
+                                    </div>
+
+                                </div>
+                            </div>
+
+                            <div className="mt-6 text-center">
+                                <p className="text-gray-400 dark:text-gray-600 text-xs transition-colors">
+                                    Calculs locaux • Données sauvegardées
+                                </p>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
